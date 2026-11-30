@@ -1,20 +1,9 @@
 package otus.homework.coroutines
 
 import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.CoroutineName
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
-import retrofit2.Call
-import retrofit2.Callback
-import retrofit2.Response
-import java.net.Socket
 import java.net.SocketTimeoutException
-import kotlin.coroutines.coroutineContext
 
 class CatsPresenter(
     private val catsService: CatsService,
@@ -22,22 +11,25 @@ class CatsPresenter(
 ) {
     private var _catsView: ICatsView? = null
 
-    fun onInitComplete() {
-        presenterScope.launch(CoroutineExceptionHandler { ctx, ex ->
-
-
-            val toastText = when (ex) {
-                is SocketTimeoutException -> "Не удалось получить ответ от сервером"
-                else -> {
-                    CrashMonitor.trackWarning()
-                    ex.message ?: "Неизвестная ошибка"
-                }
+    private val exceptionHandler = CoroutineExceptionHandler { _, ex ->
+        val toastText = when (ex) {
+            is SocketTimeoutException -> "Не удалось получить ответ от сервером"
+            else -> {
+                CrashMonitor.trackWarning()
+                ex.message ?: "Неизвестная ошибка"
             }
+        }
 
-            _catsView?.showToast(toastText)
-        }) {
-            val fact = catsService.getCatFact()
-            _catsView?.populate(fact)
+        _catsView?.showToast(toastText)
+    }
+
+    fun onInitComplete() {
+        presenterScope.launch(exceptionHandler) {
+            val fact = async { catsService.getCatFact() }
+            val images = async { catsService.getCatImage() }
+            val catInfo = mapToCatInfo(fact.await(), images.await().firstOrNull())
+
+            _catsView?.populate(catInfo)
         }
     }
 
@@ -52,4 +44,16 @@ class CatsPresenter(
     fun scopeCancelChildren() {
         presenterScope.cancelChildren()
     }
+}
+
+data class CatInfo(
+    val fact: String,
+    val imageURL: String?
+)
+
+fun mapToCatInfo(fact: Fact, catImage: CatImage?): CatInfo {
+    return CatInfo(
+        fact = fact.fact,
+        imageURL = catImage?.url
+    )
 }
