@@ -2,14 +2,15 @@ package otus.homework.coroutines
 
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.ViewModelProvider
 
 class MainActivity : AppCompatActivity() {
 
-    lateinit var catsPresenter: CatsPresenter
+    val catsViewModel: CatsViewModel by lazy {
+        ViewModelProvider(this, CatsViewModel.factory(diContainer.service))[CatsViewModel::class.java]
+    }
 
     private val diContainer = DiContainer()
-
-    private val presenterScope = PresenterScope()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -17,17 +18,9 @@ class MainActivity : AppCompatActivity() {
         val view = layoutInflater.inflate(R.layout.activity_main, null) as CatsView
         setContentView(view)
 
-        catsPresenter = CatsPresenter(diContainer.service, presenterScope)
-        view.presenter = catsPresenter
-        catsPresenter.attachView(view)
-        catsPresenter.onInitComplete()
-    }
-
-    override fun onStop() {
-        if (isFinishing) {
-            catsPresenter.detachView()
+        view.viewModel = catsViewModel
+        catsViewModel.result.observe(this) {
+            view.render(it)
         }
-        catsPresenter.scopeCancelChildren()
-        super.onStop()
     }
 }
